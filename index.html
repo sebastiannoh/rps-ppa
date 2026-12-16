@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>RPS·PPA 전환 손익 대시보드</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #F4F6F9; color: #1B2430; font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; }
+  #gate { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  #card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.3; word-break: keep-all; }
+  p { margin: 0; font-size: 15px; line-height: 1.7; color: #4A5666; word-break: keep-all; }
+  #signin { min-height: 44px; }
+  #msg { min-height: 24px; font-size: 14px; line-height: 1.6; color: #4A5666; }
+  #msg.err { color: #B3261E; }
+  #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: none; background: #fff; }
+</style>
+</head>
+<body>
+<main id="gate"><div id="card">
+  <h1>RPS·PPA 전환 손익 대시보드</h1>
+  <p>회사 구글 계정(@haezoom.com 또는 @idnstory.com)으로 로그인해 주세요.</p>
+  <div id="signin"></div>
+  <div id="msg" role="status" aria-live="polite"></div>
+</div></main>
+<iframe id="app" title="RPS·PPA 전환 손익 대시보드"></iframe>
+
+<script src="./site-config.js"></script>
+<script>
+// 이 페이지는 로그인 창과 대시보드를 띄우는 틀뿐이다. 대시보드는 창구(Apps Script)가 회사 계정을 확인한 뒤에만 보내 준다.
+(function () {
+  var SITE = window.RPS_SITE || {};
+  var $ = function (id) { return document.getElementById(id); };
+  var ERRORS = {
+    domain_not_allowed: "회사 계정(@haezoom.com 또는 @idnstory.com)으로만 들어올 수 있습니다. 다른 계정으로 로그인해 주세요.",
+    invalid_token: "로그인 정보를 확인하지 못했습니다. 다시 로그인해 주세요."
+  };
+  function say(text, err) { $("msg").textContent = text || ""; $("msg").className = err ? "err" : ""; }
+  function fail(text) { $("signin").style.display = "block"; say(text, true); }
+
+  function enter(credential) {
+    $("signin").style.display = "none";
+    say("계정을 확인하고 대시보드를 받는 중입니다…");
+    fetch(SITE.proxyUrl, { method: "POST", body: JSON.stringify({ credential: credential }) })
+      .then(function (res) { if (!res.ok) throw new Error("http_" + res.status); return res.json(); })
+      .then(function (p) {
+        if (!p.ok || !p.app) return fail(ERRORS[p.error] || "문제가 생겼습니다. 관리자에게 알려 주세요.");
+        var frame = $("app");
+        frame.addEventListener("load", function () { $("gate").remove(); }, { once: true });
+        frame.style.display = "block";
+        frame.srcdoc = p.app;
+      })
+      .catch(function () { fail("연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."); });
+  }
+
+  if (!SITE.proxyUrl || !SITE.clientId) { say("아직 설정이 끝나지 않았습니다. 관리자에게 알려 주세요.", true); return; }
+  var gsi = document.createElement("script");
+  gsi.src = "https://accounts.google.com/gsi/client";
+  gsi.onload = function () {
+    google.accounts.id.initialize({ client_id: SITE.clientId, callback: function (r) { enter(r.credential); }, ux_mode: "popup" });
+    google.accounts.id.renderButton($("signin"), { theme: "filled_blue", size: "large", text: "signin_with", locale: "ko" });
+  };
+  gsi.onerror = function () { say("구글 로그인을 불러오지 못했습니다. 새로고침해 주세요.", true); };
+  document.head.appendChild(gsi);
+})();
+</script>
+</body>
+</html>
